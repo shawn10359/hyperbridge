@@ -1,0 +1,531 @@
+// Phantom-order price/liquidity aggregation. Lives in the SDK so the indexer (which persists the
+// result as entities) and the simplex E2E test share one implementation. Bid decoding (extractFill)
+// and signature recovery (recoverSigner) are injectable because the indexer must do both without
+// viem — viem's @noble/hashes keccak throws "Uint8Array expected" in the SubQuery VM2 sandbox — so
+// it passes VM2-safe implementations; the viem-based defaults are fine for Node consumers (tests,
+// simplex).
+import { decodeFunctionData, encodeAbiParameters, keccak256, recoverAddress } from "viem"
+import { decodeERC7821ExecuteBatch } from "@/protocols/intents/decode-utils"
+import { decodeUserOpScale } from "@/chains/intentsCoprocessor"
+import { CryptoUtils } from "@/protocols/intents/CryptoUtils"
+import type { PackedUserOperation } from "@/types"
+import IntentGatewayV2 from "@/abis/IntentGatewayV2"
+
+export type HexString = `0x${string}`
+
+/**
+ * ERC-4337 v0.8 EntryPoint, the contract whose userOpHash a bid's solver signature is taken over.
+ * Canonical across every EVM chain we support, which is why it is a constant here rather than
+ * something callers pass in (chain.ts carries the same address per chain as `EntryPointV08`).
+ */
+export const ENTRY_POINT_V08_ADDRESS = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108" as const
+
+/** Minimal fetch shape used by the JSON-RPC POSTs below. */
+export type FetchLike = (url: string, init: any) => Promise<{ json(): Promise<any> }>
+
+// The aggregation talks to RPCs over HTTP. In browsers/Node/tests the global `fetch` is used, but
+// the SubQuery VM2 sandbox the indexer runs in does NOT expose a global `fetch` (and node-fetch
+// crashes there), so the indexer injects a sandbox-safe implementation via setAggregationFetch().
+let injectedFetch: FetchLike | undefined
+export function setAggregationFetch(fetchImpl: FetchLike): void {
+	injectedFetch = fetchImpl
+}
+function rpcFetch(): FetchLike {
+	const f = injectedFetch ?? (globalThis as { fetch?: FetchLike }).fetch
+	if (typeof f !== "function") {
+		throw new Error("No fetch available; call setAggregationFetch() before using the aggregation helpers")
+	}
+	return f
+}
+
+// POSTs a JSON-RPC payload and returns the parsed response, retrying with a short backoff. The node
+// intermittently returns an empty body under concurrent load (a 200 with no payload), which makes
+// response.json() throw; without a retry a single blip would silently drop a bid's quote or a whole
+// window (fetchBids throws). Throws if every attempt fails.
+async function rpcCall(url: string, payload: object): Promise<any> {
+	let lastErr: unknown
+	for (let attempt = 0; attempt < 4; attempt++) {
+		if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 150 * attempt))
+		let timer: ReturnType<typeof setTimeout> | undefined
+		try {
+			// Bound each attempt: the injected fetch (Node http) has no socket timeout, so a stalled
+			// connection would otherwise hang forever and block the whole handler. Race it against a
+			// deadline; on timeout we reject, retry, and ultimately throw so callers degrade instead.
+			const timeout = new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(new Error(`rpc timeout: ${url}`)), 12_000)
+			})
+			const response = await Promise.race([
+				rpcFetch()(url, {
+					method: "POST",
+					headers: { accept: "application/json", "content-type": "application/json" },
+					body: JSON.stringify(payload),
+				}),
+				timeout,
+			])
+			return await response.json()
+		} catch (err) {
+			lastErr = err
+		} finally {
+			if (timer) clearTimeout(timer)
+		}
+	}
+	throw lastErr
+}
+
+export const FILL_ORDER_ABI = IntentGatewayV2.ABI
+
+/** ERC-4626 vaults per chain, keyed by chain id then lowercase underlying token address. */
+export type YieldVaultMap = Record<string, Record<string, string[]>>
+
+export interface FillData {
+	order: Record<string, unknown>
+	options: Record<string, unknown>
+	outputToken: HexString
+	solverAmount: bigint
+}
+
+export interface RpcBidInfo {
+	commitment: string
+	filler: string
+	user_op: string
+}
+
+/** One solver's measured liquidity for a configured token on one chain at this snapshot. */
+export interface LpBalance {
+	solver: string
+	/** State machine id of the chain the balance was measured on (e.g. EVM-8453). */
+	chain: string
+	tokenAddress: HexString
+	balance: bigint
+}
+
+/** The aggregated result for a single phantom order's bid window. */
+export interface PhantomAggregation {
+	lowestPrice: bigint
+	highestPrice: bigint
+	medianPrice: bigint
+	bidCount: number
+	lpBalances: LpBalance[]
+}
+
+export interface AggregationLogger {
+	warn: (payload: unknown, message: string) => void
+}
+
+// Liquidity-weighted median of solver quotes. Each quote's influence is proportional to `weight` —
+// the solver's total balance for the output token across native + vault venues — so a solver that
+// can actually deliver size moves the price more than one quoting on thin liquidity. Returns the
+// lower weighted median: the smallest price whose cumulative weight reaches half of the total.
+// Zero-weight quotes contribute nothing; if every weight is zero it falls back to the unweighted
+// median so a price is still reported.
+export function weightedMedian(entries: { price: bigint; weight: bigint }[]): bigint {
+	const sorted = [...entries].sort((a, b) => (a.price < b.price ? -1 : a.price > b.price ? 1 : 0))
+	const totalWeight = sorted.reduce((acc, e) => (e.weight > 0n ? acc + e.weight : acc), 0n)
+
+	if (totalWeight === 0n) {
+		return sorted[Math.floor(sorted.length / 2)].price
+	}
+
+	let cumulative = 0n
+	for (const entry of sorted) {
+		if (entry.weight <= 0n) continue
+		cumulative += entry.weight
+		if (cumulative * 2n >= totalWeight) return entry.price
+	}
+	return sorted[sorted.length - 1].price
+}
+
+// Pulls the inner fillOrder call out of the bid's ERC-7821 execute batch and decodes the order, the
+// offered output token, and the solver's quoted amount. Returns null when no matching call targets
+// the gateway or the calldata cannot be decoded.
+export function extractFillData(callData: HexString, gatewayAddress: string): FillData | null {
+	const calls = decodeERC7821ExecuteBatch(callData)
+	if (!calls) return null
+
+	const normalized = gatewayAddress.toLowerCase()
+	for (const call of calls) {
+		if (call.target.toLowerCase() !== normalized) continue
+		try {
+			const decoded = decodeFunctionData({ abi: FILL_ORDER_ABI, data: call.data as HexString })
+			if (decoded.functionName !== "fillOrder" || !decoded.args || decoded.args.length < 2) continue
+			const order = decoded.args[0] as Record<string, unknown>
+			const options = decoded.args[1] as Record<string, unknown>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const outputToken = (order as any)?.output?.assets?.[0]?.token as HexString | undefined
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const outputs = (options as any)?.outputs as { amount: bigint }[] | undefined
+			if (!outputToken || !outputs?.length) continue
+			return { order, options, outputToken, solverAmount: outputs[0].amount }
+		} catch {
+			continue
+		}
+	}
+	return null
+}
+
+/** Derives the 192-bit bid nonce key binding a bid to an (order, sessionKey) pair. */
+export type BidNonceKeyFn = (commitment: HexString, sessionKey: HexString) => bigint
+
+/** Recomputes an order's commitment from the contract-shaped order decoded out of a bid's calldata. */
+export type OrderCommitmentFn = (order: Record<string, unknown>) => HexString | null
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const FILL_ORDER_INPUT = (FILL_ORDER_ABI as readonly any[]).find(
+	(item) => item?.type === "function" && item?.name === "fillOrder",
+)?.inputs?.[0]
+
+/**
+ * Default (viem) {@link OrderCommitmentFn}. The order comes straight out of `fillOrder`'s ABI
+ * decode, so it is already contract-shaped and re-encoding it reproduces `keccak256(abi.encode(order))`
+ * — the same commitment IntentGatewayV2 computes on-chain. Returns null when it cannot be computed,
+ * which callers treat as unverifiable (fail closed).
+ */
+export function orderCommitmentFromDecoded(order: Record<string, unknown>): HexString | null {
+	try {
+		if (!FILL_ORDER_INPUT) return null
+		return keccak256(encodeAbiParameters([FILL_ORDER_INPUT], [order as never]))
+	} catch {
+		return null
+	}
+}
+
+// A bid's userOp.signature is `commitment (32) ‖ solverSignature (65)`. SolverAccount.validateUserOp
+// expects 162 bytes on-chain, but the trailing 65-byte session-key signature is only appended at fill
+// time, so a bid is stored and read back in this 97-byte form.
+const BID_COMMITMENT_BYTES = 32
+const SOLVER_SIGNATURE_BYTES = 65
+
+export interface BidSignature {
+	/** The order commitment the solver signature is bound to. */
+	commitment: HexString
+	/** The solver's 65-byte ECDSA signature over the userOpHash. */
+	solverSignature: HexString
+}
+
+/** Splits a bid userOp's signature into its commitment and solver signature; null if malformed. */
+export function splitBidSignature(signature: HexString): BidSignature | null {
+	const raw = signature.replace(/^0x/, "")
+	const commitmentChars = BID_COMMITMENT_BYTES * 2
+	const end = commitmentChars + SOLVER_SIGNATURE_BYTES * 2
+	if (raw.length < end) return null
+
+	return {
+		commitment: `0x${raw.slice(0, commitmentChars)}` as HexString,
+		solverSignature: `0x${raw.slice(commitmentChars, end)}` as HexString,
+	}
+}
+
+/** Recovers the address that produced a bid's solver signature, or null if it cannot be recovered. */
+export type RecoverBidSigner = (
+	userOp: PackedUserOperation,
+	entryPoint: HexString,
+	chainId: bigint,
+	solverSignature: HexString,
+) => Promise<HexString | null>
+
+/**
+ * Default {@link RecoverBidSigner}: recovers over the EntryPoint v0.8 userOpHash, the digest
+ * SolverAccount itself validates against. viem-based, so Node consumers get it for free while the
+ * indexer injects an ethers equivalent (see the note at the top of this file).
+ */
+export const recoverBidSignerViem: RecoverBidSigner = async (userOp, entryPoint, chainId, solverSignature) => {
+	try {
+		const userOpHash = CryptoUtils.computeUserOpHash(userOp, entryPoint, chainId)
+		return (await recoverAddress({ hash: userOpHash, signature: solverSignature })) as HexString
+	} catch {
+		return null
+	}
+}
+
+// An EOA that has delegated with EIP-7702 has code `0xef0100 ‖ delegate`.
+const DELEGATION_INDICATOR_PREFIX = "0xef0100"
+
+/** Whether `account` is an EOA EIP-7702-delegated to `solverAccount` on the given chain. */
+async function isDelegatedToSolverAccount(evmRpcUrl: string, account: string, solverAccount: string): Promise<boolean> {
+	const response = await rpcCall(evmRpcUrl, {
+		id: 1,
+		jsonrpc: "2.0",
+		method: "eth_getCode",
+		params: [account, "latest"],
+	})
+	const code = typeof response.result === "string" ? response.result.toLowerCase() : ""
+	if (!code.startsWith(DELEGATION_INDICATOR_PREFIX)) return false
+
+	return `0x${code.slice(DELEGATION_INDICATOR_PREFIX.length)}` === solverAccount.toLowerCase()
+}
+
+/** Chain id out of an EVM state machine id ("EVM-8453" -> 8453n); null for any other format. */
+function evmChainId(chain: string): bigint | null {
+	const [prefix, id] = chain.split("-")
+	if (prefix !== "EVM" || !id || !/^\d+$/.test(id)) return null
+	return BigInt(id)
+}
+
+/**
+ * Whether a bid genuinely came from one of our solvers, and so may influence the snapshot.
+ *
+ * Anyone can submit a bid to the coprocessor, and every accepted quote moves the weighted median the
+ * rest of the protocol prices intents against, so a bid is only counted if it clears both of the
+ * checks SolverAccount would apply on-chain: the userOp carries a solver signature over this order's
+ * userOpHash that recovers to the sender, and the sender is EIP-7702-delegated to the chain's
+ * SolverAccount. Fails closed — a bid that cannot be read or verified is not counted.
+ */
+async function isVerifiedSolverBid(params: {
+	userOp: PackedUserOperation
+	commitment: string
+	sessionKey: HexString
+	chainId: bigint
+	solverAccount: string
+	evmRpcUrl: string
+	recoverSigner: RecoverBidSigner
+	bidNonceKey: BidNonceKeyFn
+	logger?: AggregationLogger
+}): Promise<boolean> {
+	const { userOp, commitment, sessionKey, chainId, solverAccount, evmRpcUrl, recoverSigner, bidNonceKey, logger } =
+		params
+	const solver = userOp.sender
+
+	const parsed = splitBidSignature(userOp.signature)
+	if (!parsed) {
+		logger?.warn({ solver, commitment }, "Rejecting phantom bid: malformed userOp signature")
+		return false
+	}
+
+	// Cheap early-out ONLY. The prefix sits inside userOp.signature, which userOpHash excludes, so it
+	// is attacker-mutable and must never be what binds a bid to an order — the nonce key below is.
+	if (parsed.commitment.toLowerCase() !== commitment.toLowerCase()) {
+		logger?.warn(
+			{ solver, commitment, signedFor: parsed.commitment },
+			"Rejecting phantom bid: signed for another order",
+		)
+		return false
+	}
+
+	// The authoritative binding, mirroring SolverAccount.validateUserOp on-chain. The nonce IS
+	// covered by userOpHash, so a solver signature stays valid only for the (order, sessionKey) pair
+	// its nonce key was derived from. `sessionKey` is read from the bid's own calldata, which is also
+	// covered by userOpHash — so every operand here is signed, leaving nothing for a replay to swap.
+	if (BigInt(userOp.nonce) >> 64n !== bidNonceKey(commitment as HexString, sessionKey)) {
+		logger?.warn({ solver, commitment }, "Rejecting phantom bid: nonce does not bind order and session key")
+		return false
+	}
+
+	// SolverAccount._rawSignatureValidation recovers over the bare userOpHash and requires the signer
+	// to be the account itself, which under EIP-7702 is the sender EOA.
+	const signer = await recoverSigner(userOp, ENTRY_POINT_V08_ADDRESS, chainId, parsed.solverSignature)
+	if (!signer || signer.toLowerCase() !== solver.toLowerCase()) {
+		logger?.warn({ solver, commitment, signer }, "Rejecting phantom bid: signature does not recover to the sender")
+		return false
+	}
+
+	if (!(await isDelegatedToSolverAccount(evmRpcUrl, solver, solverAccount))) {
+		logger?.warn({ solver, commitment, solverAccount }, "Rejecting phantom bid: sender is not a delegated solver")
+		return false
+	}
+
+	return true
+}
+
+export async function fetchBidsForOrder(nodeUrl: string, commitment: string): Promise<RpcBidInfo[]> {
+	const data = await rpcCall(nodeUrl, {
+		id: 1,
+		jsonrpc: "2.0",
+		method: "intents_getBidsForOrder",
+		params: [commitment],
+	})
+	return Array.isArray(data.result) ? (data.result as RpcBidInfo[]) : []
+}
+
+async function ethCallUint(evmRpcUrl: string, to: string, data: string): Promise<bigint> {
+	try {
+		const result = await rpcCall(evmRpcUrl, {
+			id: 1,
+			jsonrpc: "2.0",
+			method: "eth_call",
+			params: [{ to, data }, "latest"],
+		})
+		if (result.error || !result.result || result.result === "0x") return 0n
+		return BigInt(result.result)
+	} catch {
+		return 0n
+	}
+}
+
+// Sums the solver's redeemable balance of a single token on its destination chain: the raw ERC-20
+// balance plus any ERC-4626 vault positions wrapping it.
+async function getTotalSolverBalance(
+	evmRpcUrl: string,
+	chain: string,
+	token: string,
+	solver: string,
+	yieldVaults: YieldVaultMap,
+): Promise<bigint> {
+	const padded = solver.replace("0x", "").padStart(64, "0")
+	const raw = await ethCallUint(evmRpcUrl, token, `0x70a08231${padded}`) // balanceOf(address)
+	const vaults = yieldVaults[chain]?.[token.toLowerCase()] ?? []
+	const vaultBalances = await Promise.all(
+		vaults.map((v) => ethCallUint(evmRpcUrl, v, `0xce96cb77${padded}`)), // maxWithdraw(address)
+	)
+	return vaultBalances.reduce((acc, b) => acc + b, raw)
+}
+
+// Sweeps a solver's liquidity for every configured yield-vault token on every supported chain: for
+// each chain that has both an RPC (in evmRpcUrls) and configured tokens (in yieldVaults), the
+// solver's balance (raw ERC-20 + ERC-4626 vault positions) for each token. Captures the LP's whole
+// liquidity picture, not just the token of the bid being priced. Zero balances are skipped so the
+// snapshot only records tokens the solver actually holds.
+async function sweepSolverLiquidity(
+	evmRpcUrls: Record<string, string>,
+	yieldVaults: YieldVaultMap,
+	solver: string,
+): Promise<LpBalance[]> {
+	const balances: LpBalance[] = []
+	for (const [chain, tokens] of Object.entries(yieldVaults)) {
+		const url = evmRpcUrls[chain]
+		if (!url) continue
+		for (const token of Object.keys(tokens)) {
+			const balance = await getTotalSolverBalance(url, chain, token, solver, yieldVaults)
+			if (balance === 0n) continue
+			balances.push({ solver, chain, tokenAddress: token as HexString, balance })
+		}
+	}
+	return balances
+}
+
+// Strips a bytes32 token field to a 20-byte lowercase address (or normalises an address as-is).
+function toAddress(token: string): HexString {
+	const hex = token.toLowerCase().replace(/^0x/, "")
+	const addr = hex.length > 40 ? hex.slice(-40) : hex.padStart(40, "0")
+	return `0x${addr}` as HexString
+}
+
+/**
+ * Aggregates every bid for a phantom order into a single price/liquidity snapshot.
+ *
+ * Fetches the live bids via `intents_getBidsForOrder` and reads each filler's quoted output amount.
+ * Only bids that {@link isVerifiedSolverBid} accepts are counted — a bid from anyone who is not one
+ * of our delegated solvers, or whose signature was not produced for this order, is dropped rather
+ * than allowed to move the price. The liquidity-weighted median then weights every surviving quote by
+ * the solver's balance of the output token on the destination chain, so a solver that can't actually
+ * deliver size carries little or no weight — which is why no fill simulation is needed to filter
+ * unfillable quotes. For each bidding solver it also records a full liquidity sweep — every
+ * configured yield-vault token on every supported chain (raw ERC-20 + vault positions). Returns
+ * `null` when no bid survives verification.
+ *
+ * `extractFill` decodes a bid's ERC-7821 calldata into the fill's order/output and `recoverSigner`
+ * recovers its solver signature; both default to the viem implementations, but the indexer injects
+ * VM2-safe variants (viem's keccak throws in the SubQuery sandbox).
+ */
+export async function aggregatePhantomBids(params: {
+	nodeUrl: string
+	/** RPC URL per supported EVM chain (stateMachineId -> url); must include the destination chain. */
+	evmRpcUrls: Record<string, string>
+	chain: string
+	gatewayAddress: string
+	commitment: string
+	yieldVaults: YieldVaultMap
+	/** SolverAccount on `chain` that our solvers delegate to; bids from anyone else are dropped. */
+	solverAccount: string
+	extractFill?: (callData: HexString, gatewayAddress: string) => FillData | null
+	recoverSigner?: RecoverBidSigner
+	bidNonceKey?: BidNonceKeyFn
+	orderCommitment?: OrderCommitmentFn
+	logger?: AggregationLogger
+}): Promise<PhantomAggregation | null> {
+	const { nodeUrl, evmRpcUrls, chain, gatewayAddress, commitment, yieldVaults, solverAccount, logger } = params
+	const extractFill = params.extractFill ?? extractFillData
+	const recoverSigner = params.recoverSigner ?? recoverBidSignerViem
+	const bidNonceKey = params.bidNonceKey ?? CryptoUtils.bidNonceKey
+	const orderCommitment = params.orderCommitment ?? orderCommitmentFromDecoded
+
+	const destUrl = evmRpcUrls[chain]
+	if (!destUrl) return null
+
+	// Both bid checks need these, and neither can be skipped without letting an unverified quote into
+	// the price, so a chain we can't resolve them for produces no snapshot at all. solverAccount is
+	// typed as required but comes from a config lookup that can miss, so it is re-checked here.
+	const chainId = evmChainId(chain)
+	if (!solverAccount || chainId === null) {
+		logger?.warn({ chain, commitment }, "Cannot verify phantom bids: no SolverAccount or chain id for chain")
+		return null
+	}
+
+	const bids = await fetchBidsForOrder(nodeUrl, commitment)
+	if (bids.length === 0) return null
+
+	const quotes: { price: bigint; weight: bigint }[] = []
+	const lpBalances: LpBalance[] = []
+	// Bids are stored per substrate filler, but weight is a property of the EVM solver. Without this
+	// one solver's bid, copied under N funded fillers, would count N times in the weighted median.
+	const countedSolvers = new Set<string>()
+
+	for (const bid of bids) {
+		if (!bid.user_op) continue
+		try {
+			const decoded = decodeUserOpScale(bid.user_op as HexString)
+			const solver = decoded.sender
+
+			const fillData = extractFill(decoded.callData as HexString, gatewayAddress)
+			if (!fillData) continue
+
+			// The quoted price is read out of this order, so it must be the order being priced.
+			const decodedCommitment = orderCommitment(fillData.order)
+			if (!decodedCommitment || decodedCommitment.toLowerCase() !== commitment.toLowerCase()) {
+				logger?.warn({ solver, commitment }, "Rejecting phantom bid: calldata order is not the indexed order")
+				continue
+			}
+
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const sessionKey = (fillData.order as any)?.session as HexString | undefined
+			if (!sessionKey) {
+				logger?.warn({ solver, commitment }, "Rejecting phantom bid: order carries no session key")
+				continue
+			}
+
+			const verified = await isVerifiedSolverBid({
+				userOp: decoded,
+				commitment,
+				sessionKey,
+				chainId,
+				solverAccount,
+				evmRpcUrl: destUrl,
+				recoverSigner,
+				bidNonceKey,
+				logger,
+			})
+			if (!verified) continue
+
+			const normalizedSolver = solver.toLowerCase()
+			if (countedSolvers.has(normalizedSolver)) {
+				logger?.warn({ solver, commitment }, "Skipping phantom bid: solver already counted for this order")
+				continue
+			}
+			countedSolvers.add(normalizedSolver)
+
+			// Price influence: the solver's liquidity in the output token on the destination chain.
+			const outputTokenAddress = toAddress(fillData.outputToken)
+			const weight = await getTotalSolverBalance(destUrl, chain, outputTokenAddress, solver, yieldVaults)
+			quotes.push({ price: fillData.solverAmount, weight })
+
+			// Full liquidity picture: every configured token on every supported chain.
+			lpBalances.push(...(await sweepSolverLiquidity(evmRpcUrls, yieldVaults, solver)))
+		} catch (err) {
+			logger?.warn({ err, filler: bid.filler }, "Failed to process bid for price snapshot")
+		}
+	}
+
+	if (quotes.length === 0) return null
+
+	// The snapshot reports a single price: the liquidity-weighted median. lowestPrice and
+	// highestPrice carry that same value rather than the raw min/max of the bid set, so consumers
+	// cannot read an outlier bid as if it were a tradeable bound.
+	const medianPrice = weightedMedian(quotes)
+
+	return {
+		lowestPrice: medianPrice,
+		highestPrice: medianPrice,
+		medianPrice,
+		bidCount: quotes.length,
+		lpBalances,
+	}
+}

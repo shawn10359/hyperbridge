@@ -1,0 +1,1233 @@
+// Copyright 2023 MPCVault (MetaLoop INC)
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package mpcvault.platform.v1;
+
+import "google/protobuf/wrappers.proto";
+import "google/api/annotations.proto";
+import "mpcvault/platform/v1/error.proto";
+
+option go_package = "go.mpcvault.com/genproto/mpcvaultapis/platform/v1;platform";
+option java_multiple_files = true;
+option java_outer_classname = "PlatformProto";
+option java_package = "com.mpcvault.platform.v1";
+
+
+service PlatformAPI {
+    // CreateSigningRequest creates a signing request. The signing request can be completed using the MPCVault mobile app or using the API client signer.
+    rpc CreateSigningRequest (CreateSigningRequestRequest) returns (CreateSigningRequestResponse){
+        option (google.api.http) = {
+            post: "/v1/createSigningRequest"
+            body: "*"
+        };
+    };
+
+    // RejectSigningRequest rejects a signing request. Once a signing request is rejected, it cannot be re-opened.
+    rpc RejectSigningRequest (RejectSigningRequestRequest) returns (RejectSigningRequestResponse){
+        option (google.api.http) = {
+            post: "/v1/rejectSigningRequest"
+            body: "*"
+        };
+    };
+
+    // GetSigningRequestDetails returns the details of a signing request.
+    // It will contain the signing request status and the transaction hash if the signing request was completed.
+    rpc GetSigningRequestDetails (GetSigningRequestDetailsRequest) returns (GetSigningRequestDetailsResponse){
+        option (google.api.http) = {
+            post: "/v1/getSigningRequestDetails"
+            body: "*"
+        };
+    };
+
+    // CreateBatchPayment creates a batch payment. You will need to complete the batch payment using the MPCVault web app.
+    rpc CreateBatchPayment (CreateBatchPaymentRequest) returns (CreateBatchPaymentResponse){
+        option (google.api.http) = {
+            post: "/v1/createBatchPayment"
+            body: "*"
+        };
+    };
+
+    // GetBatchPaymentDetails returns the details of a batch payment including the signing requests.
+    rpc GetBatchPaymentDetails (GetBatchPaymentDetailsRequest) returns (GetBatchPaymentDetailsResponse){
+        option (google.api.http) = {
+            post: "/v1/getBatchPaymentDetails"
+            body: "*"
+        };
+    };
+
+    // CreateWallet creates a wallet. Wallets created will be EOA wallets. You are responsible for completing a sanity tests before using the wallet.
+    // While the response contains the public key, you are strongly discouraged from using it to generate the wallet address yourself. Instead, use the address returned in the response.
+    rpc CreateWallet (CreateWalletRequest) returns (CreateWalletResponse){
+        option (google.api.http) = {
+            post: "/v1/createWallet"
+            body: "*"
+        };
+    };
+
+    // ExecuteSigningRequests signs a signing request. The signing request can be created via the API or manually.
+    rpc ExecuteSigningRequests (ExecuteSigningRequestsRequest) returns (ExecuteSigningRequestsResponse){
+        option (google.api.http) = {
+            post: "/v1/executeSigningRequests"
+            body: "*"
+        };
+    };
+
+    // GetBalance returns the details of a asset balance.
+    rpc GetBalance (GetBalanceRequest) returns (GetBalanceResponse){
+        option (google.api.http) = {
+            post: "/v1/getBalance"
+            body: "*"
+        };
+    };
+
+    // GetWalletInfo returns the details of a wallet.
+    rpc GetWalletInfo (GetWalletInfoRequest) returns (GetWalletInfoResponse){
+        option (google.api.http) = {
+            post: "/v1/getWalletInfo"
+            body: "*"
+        };
+    };
+
+    // GetWalletList returns the wallets details.
+    rpc GetWalletList (GetWalletListRequest) returns (GetWalletListResponse){
+        option (google.api.http) = {
+            post: "/v1/getWalletList"
+            body: "*"
+        };
+    };
+
+    // GetSigningRequestList returns the signing requests details.
+    // It will contain the signing request status and the transaction hash if the signing request was completed.
+    rpc GetSigningRequestList (GetSigningRequestListRequest) returns (GetSigningRequestListResponse){
+        option (google.api.http) = {
+            post: "/v1/getSigningRequestList"
+            body: "*"
+        };
+    };
+
+    // Resimulation returns the transaction simulation.
+    rpc Resimulation (ResimulationRequest) returns (ResimulationResponse){
+        option (google.api.http) = {
+            post: "/v1/resimulation"
+            body: "*"
+        };
+    };
+}
+
+message GetWalletInfoRequest {
+    oneof type {
+        //comment:address is the address of the wallet in the network.
+        string address = 100;
+        //comment:ref is unique identifier for the wallet as configured by the user.
+        string ref = 101;
+    }
+}
+
+message GetWalletInfoResponse {
+    Wallet details = 1;
+    Error error = 2;
+}
+
+message GetWalletListRequest {
+    //required:true
+    //symbol_value:"12789f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //default:null
+    //comment:vault_uuid is the UUID of the vault that the wallet was created in.
+    string vault_uuid = 1;
+    //symbol_value:"1"
+    //default: 1
+    //comment:page is the page number.
+    google.protobuf.Int64Value page = 2;
+    //symbol_value:"100"
+    //default:100
+    //max:100
+    //comment:limit is the number of wallets to return.
+    google.protobuf.Int64Value limit = 3;
+}
+
+message GetWalletListResponse {
+    //symbol_value:"[{address: 0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F, name: test wallet, status: STATUS_ACTIVE}]"
+    //comment:details_list is the list of wallets.
+    repeated Wallet details_list = 1;
+    Error error = 2;
+}
+
+message GetBalanceRequest {
+    //required:true
+    //symbol_value:"1"
+    //default:null
+    //comment:network_type is the type of the network.
+    NetworkType network_type = 1;
+    //symbol_value:"137"
+    //default:null
+    //comment chain_id is the chain id of the network.
+    google.protobuf.Int64Value chain_id = 2;
+    //required:true
+    //symbol_value:"8HrKVJeFNGSJ2T2wSU6MxfMvua2MYgwH1FbRsdfrgthj"
+    //default:null
+    //comment:wallet_address this is the wallet address.
+    string wallet_address = 3;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //default:null
+    //comment:token_address this is the token address,if not set, it will return the balance of the native token.
+    google.protobuf.StringValue token_address = 4;
+}
+
+message GetBalanceResponse {
+    //symbol_value:0.12128
+    //comment:The balance is in the smallest denomination.
+    string balance = 1;
+    //comment:The error is null when success.
+    Error error = 2;
+}
+
+message CreateWalletRequest {
+    //required:true
+    //symbol_value:"12789f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:vault_uuid is the UUID of the vault that the wallet will be created in.You can find it in the settings page of your vault on the web.
+    string vault_uuid = 1;
+    //symbol_value:"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL3OzFAKNGHsMtBpTemiAI3V1AxRsdeghjcmkidagdk test"
+    //comment:callback_client_signer_public_key is the public key of the api client signer. It is used to identify the where we should send the callback to.
+    string callback_client_signer_public_key = 2;
+    //required:true
+    //symbol_value:"1"
+    //comment:network_type is the type of the network.
+    NetworkType network_type = 3;
+    //symbol_value:"0x4321567890abcdef4321567890abcdef123456"
+    //comment:ref is the customer reference field for the wallet. It has to be unique if not empty.max length is 500 characters.
+    string ref = 4;
+    //symbol_value:"test wallet"
+    //comment:name is the name for the wallet.  max length is 85 characters.
+    string name = 5;
+}
+enum NetworkType {
+    NETWORK_TYPE_UNKNOWN = 0;
+    NETWORK_TYPE_EVM = 1;
+    NETWORK_TYPE_BITCOIN = 2;
+    NETWORK_TYPE_TRON = 3;
+    NETWORK_TYPE_APTOS = 4;
+    NETWORK_TYPE_SUI = 5;
+    NETWORK_TYPE_SOLANA = 6;
+    NETWORK_TYPE_TON = 7;
+    NETWORK_TYPE_STELLAR = 8;
+}
+enum KeyType {
+    KEY_TYPE_UNSPECIFIED = 0;
+    KEY_TYPE_ECC_SECP256K1 = 1;
+    KEY_TYPE_ECC_ED25519 = 2;
+}
+message Wallet {
+    enum Status {
+        STATUS_UNSPECIFIED = 0;
+        STATUS_PENDING = 1;
+        STATUS_ACTIVE = 2;
+        STATUS_ARCHIVED = 3;
+    }
+    //symbol_value:"12789f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:vault_uuid is the UUID of the vault that the wallet was created in.
+    string vault_uuid = 1;
+    //symbol_value:"1"
+    //comment:key_type is the type of the key.
+    KeyType key_type = 2;
+    //symbol_value:"path/to/key"
+    //comment:key_path is the path of the key.
+    string key_path = 3;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:public_key is the public key of the key.
+    bytes public_key = 4;
+    //symbol_value:"1"
+    //comment:network_type is the type of the network.
+    NetworkType network_type = 5;
+    //symbol_value:"8HrKVJeFNGSJ2T2wSU6MxfMvua2MYgwH1FbRs d f r g t h j"
+    //comment:address is the address of the wallet in the network.
+    string address = 6;
+    //symbol_value:"0x4321567890abcdef4321567890abcdef123456"
+    //comment:ref is unique identifier for the wallet as configured by the user.
+    string ref = 7;
+    //symbol_value:"1"
+    //comment:status is the status of the wallet.
+    Status status = 8;
+    //symbol_value:"test wallet "
+    //comment:name is the name for the wallet.
+    string name = 9;
+}
+message CreateWalletResponse {
+    Wallet details = 1;
+    Error error = 2;
+}
+
+message ExecuteSigningRequestsRequest {
+    //required:true
+    //symbol_value:"12789f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:uuid is the UUID of the signing request. Currently only signing requests of API wallets are supported.
+    string uuid = 1;
+}
+message ExecuteSigningRequestsResponse {
+    Error error = 1;
+    //symbol_value:"3Eq21vXNB5s86c62bVuUfTerseghjkuUqRPBmGRJhyTA"
+    //comment:tx_hash is the hash of the signed transaction, only set if status is STATUS_SUCCEEDED.This does not mean that the transaction it self is successful. It only means that the signing request has been signed.
+    string tx_hash = 2;
+    //signatures is the signatures of the raw message, only set if status is STATUS_SUCCEEDED.
+    SignatureContainer signatures = 3;
+    //signed_transaction is the signed transaction for broadcast, only set if status is STATUS_SUCCEEDED.
+    string signed_transaction = 4;
+}
+
+message SignatureContainer {
+    message SignResponse {
+        oneof signature {
+            ECDSASignature ecdsa_signature = 1;
+            //symbol_value:"eyJtZXNzYWdlcyI6W3siYWRkcmVzcyI6IkVRRC1IR09CYlh4dzNQWWQ4SzM5TXN3SlZYN1lvb19oM1FTRWl1cFdFUXA2dWlOVSIsImFtb3VudCI6IjE5MDAwMDAwMCIsInBheWxvYWQiOiJ0ZTZjY2tFQkFnRUFwZ0FCckErS2ZxVUFBQUJUVVpIL0ZpQStpQUR2TzVrQ29uR3lvQnlKT0tVanorSk9jWVI2cnJhbUlBQWUxRXAzckE1d25RQWhCUlhOT04yMUFHa1NqN0hVaUJ5N0F2UHBwYmVialh2NWl0Z1h3VnpzSE1nTzVyS0JBUUNWSlpPRllZQUNLaGFqRmt4TldxTVRQekVRL3hCSmJnREtpc2lyNy94UUorQWswelNBdytZRWllc0FJUVVWelRqZHRRQnBFbyt4MUlnY3V3THo2YVczbTQxNytZcllGOEZjN0J6UUZKNjVtZz09In1dLCJ2YWxpZF91bnRpbCI6MTcyMjQ3NzQ3MDU4MiwiZnJvbSI6IjA6eDg0MTQ1NzM0RTM3NkQ0MDFBNDRBM0VDNzUyMjA3MkVDMEJDRkE2OTZERTZFMzVFRkU2MkI2MDVGMDU3M0IwNzMiLCJuZXR3b3JrIjoiLTIzOSJ9"
+            //comment:eddsa_signature is the signature of the raw message, only set if status is STATUS_SUCCEEDED. Ed25519 signatures are 64 bytes long, sig = R_bytes || s_bytes. R_bytes is the canonical 32-byte encoding of v, according to RFC 8032, Section 5.1.2
+            bytes eddsa_signature = 2;
+        }
+    }
+    message ECDSASignature {
+        string R = 1;
+        string S = 2;
+        string V = 3;
+    }
+    repeated SignResponse signatures = 1;
+}
+
+message EVMMessage {
+    enum Type {
+        TYPE_UNSPECIFIED = 0;
+        TYPE_PERSONAL_SIGN = 1;
+        TYPE_SIGN_TYPED_DATA = 2;
+    }
+    //symbol_value:"137"
+    //comment:chain_id is the chain id of the network.
+    uint64 chain_id = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the address of the sender. It has to be in this vault.
+    string from = 2;
+    //required:true
+    //symbol_value:"0
+    //comment:type is the type of the message.
+    Type type = 3;
+    //symbol_value:"eyJub25jIiLCAiZ2FzUHJpY2UiOiAiMHhDIiwgImdhc0xpbWl0IjogIjB4MTg2QTAiLCAidG8iOiAiMHg4ZkVERkQ5QkVkOTAxMEYxMTU3MGFDRjU1M2M4RjgzQ0I5NTQ4MzdjIiwgInZhbsICJkYXR"
+    //comment:content is the content of the message.
+    bytes content = 4;
+}
+
+message AptosMessage {
+    enum Type {
+        TYPE_UNSPECIFIED = 0;
+        TYPE_DEFAULT = 1;
+    }
+    message Message {
+        //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+        //comment:address is the address of the sender. It has to be in this vault.
+        google.protobuf.StringValue address = 1;
+        //symbol_value:"application"
+        //comment:application is the application of the message.
+        google.protobuf.StringValue application = 2;
+        //symbol_value:"137"
+        //comment:chain_id is the chain id of the network.
+        google.protobuf.Int64Value chain_id = 3;
+        //symbol_value:"message"
+        //comment:message is the message of the message.
+        string message = 4;
+        //symbol_value:"1"
+        //comment:nonce is the nonce of the message.
+        string nonce = 5;
+    }
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0
+    //comment:type is the type of the message.
+    Type type = 2;
+    Message content = 3;
+}
+
+message SolanaMessage {
+    enum Type {
+        TYPE_UNSPECIFIED = 0;
+        TYPE_DEFAULT = 1;
+    }
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0
+    //comment:type is the type of the message.
+    Type type = 2;
+    //symbol_value:"eyJub25jIiLCAiZ2FzUHJpY2UiOiAiMHhDIiwgImdhc0xpbWl0IjogIjB4MTg2QTAiLCAidG8iOiAiMHg4ZkVERkQ5QkVkOTAxMEYxMTU3MGFDRjU1M2M4RjgzQ0I5NTQ4MzdjIiwgInZhbsICJkYXR"
+    //comment:content is the content of the message.
+    bytes content = 3;
+}
+
+message SuiMessage {
+    enum Type {
+        TYPE_UNSPECIFIED = 0;
+        TYPE_DEFAULT = 1;
+    }
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0
+    //comment:type is the type of the message.
+    Type type = 2;
+    //symbol_value:"eyJub25jIiLCAiZ2FzUHJpY2UiOiAiMHhDIiwgImdhc0xpbWl0IjogIjB4MTg2QTAiLCAidG8iOiAiMHg4ZkVERkQ5QkVkOTAxMEYxMTU3MGFDRjU1M2M4RjgzQ0I5NTQ4MzdjIiwgInZhbsICJkYXR"
+    //comment:content is the content of the message.
+    bytes content = 3;
+}
+
+message TonMessage {
+    enum Type {
+        TYPE_UNSPECIFIED = 0;
+        TYPE_DEFAULT = 1;
+    }
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+     //required:true
+    //symbol_value:"0
+    //comment:type is the type of the message.
+    Type type = 2;
+    //symbol_value:"eyJub25jIiLCAiZ2FzUHJpY2UiOiAiMHhDIiwgImdhc0xpbWl0IjogIjB4MTg2QTAiLCAidG8iOiAiMHg4ZkVERkQ5QkVkOTAxMEYxMTU3MGFDRjU1M2M4RjgzQ0I5NTQ4MzdjIiwgInZhbsICJkYXR"
+    //comment:content is the content of the message.
+    bytes content = 3;
+}
+
+message RawMessage {
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the wallet address of the key pair that we uses to sign the message. The wallet has to be in this vault.We will use the key's algorithm to sign the message.
+    string from = 1;
+    //symbol_value:"eyJub25jIiLCAiZ2FzUHJpY2UiOiAiMHhDIiwgImdhc0xpbWl0IjogIjB4MTg2QTAiLCAidG8iOiAiMHg4ZkVERkQ5QkVkOTAxMEYxMTU3MGFDRjU1M2M4RjgzQ0I5NTQ4MzdjIiwgInZhbsICJkYXR"
+    //comment:content is the raw message content in bytes.
+    bytes content = 2;
+    //ecdsa_hash_function is the hash function to use for signing the message. Required if the key is ECDSA.This field will be ignored if the key is not ECDSA.
+    ECDSAHashFunction ecdsa_hash_function = 3;
+}
+
+enum ECDSAHashFunction {
+    ECDSA_HASH_FUNCTION_UNSPECIFIED = 0;
+    ECDSA_HASH_FUNCTION_USE_MESSAGE_DIRECTLY = 1;
+    ECDSA_HASH_FUNCTION_SHA256 = 2;
+}
+
+// EVMGas is the gas fee settings for an EVM transaction.
+message EVMGas {
+    //symbol_value:"0.1"
+    //comment:max_fee is the maximum fee that the user is willing to pay, denominated in wei.
+    google.protobuf.StringValue max_fee = 1;
+    //symbol_value:"1500000000"
+    //comment:max_priority_fee is the maximum priority fee that the user is willing to pay for EIP-1559 transactions, denominated in wei.leave this field empty if you do not want to use EIP-1559.
+    google.protobuf.StringValue max_priority_fee = 2;
+    //symbol_value:"30000000000"
+    //comment:gas_limit is the maximum amount of gas that the tx is allowed to consume.
+    google.protobuf.StringValue gas_limit = 3;
+}
+
+message EVMSendNative {
+    //symbol_value:137
+    //comment:chain_id is the chain id of the network.
+    uint64 chain_id = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 3;
+    //symbol_value:"1000000000000000"
+    //comment:value is the amount of the native token to send, denominated in wei.
+    string value = 4;
+    //when chain_id is a custom chain, this field is required.
+    EVMGas gas_fee = 5;
+    //symbol_value:1
+    //comment:nonce is the nonce of the transaction. If this field is not set, we will use the next nonce of the sender.when chain_id is a custom chain, this field is required.
+    google.protobuf.Int64Value nonce = 6;
+}
+
+message EVMSendERC20 {
+    //symbol_value:137
+    //comment:chain_id is the chain id of the network.
+    uint64 chain_id = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 3;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:token_contract_address is the address of the ERC20 token contract.
+    string token_contract_address = 4;
+    //symbol_value:"1000000000000000"
+    //comment:amount is the amount of tokens to send. You should use whole integer representation. [amount * 10^decimals],We will use the contract's decimals to convert the amount.
+    string amount = 5;
+    //when chain_id is a custom chain, this field is required.
+    EVMGas gas_fee = 6;
+    //symbol_value:1
+    //comment:nonce is the nonce of the transaction. If this field is not set, we will use the next nonce of the sender.when chain_id is a custom chain, this field is required.
+    google.protobuf.Int64Value nonce = 7;
+}
+
+message EVMSendCustom {
+    //symbol_value:"1"
+    //comment:chain_id is the chain id of the network.
+    uint64 chain_id = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 3;
+    //symbol_value:"1000000000000000"
+    //comment:value is the amount of the native token to send, denominated in wei.
+    string value = 4;
+    //symbol_value:"AQAAAAAAAAAAAAAAAAAAAAAA$999999999999AAAAACAAQABA1kYs4/+LFCaNxckNNsERMcgSwr19dR72mxW6j8qJpGv87LKehWtuOxHGbCNbhMcl4yGWqGCnDXiSuHbqRK1X00AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQICAAEMAgAAKCGAQAAAAAAAA=="
+    //comment:input is the input data of the transaction.
+    bytes input = 5;
+    //when chain_id is a custom chain, this field is required.
+    EVMGas gas_fee = 6;
+    //symbol_value:1
+    //comment:nonce is the nonce of the transaction. If this field is not set, we will use the next nonce of the sender.when chain_id is a custom chain, this field is required.
+    google.protobuf.Int64Value nonce = 7;
+}
+
+message BTCSendNative {
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //symbol_value:"1000000000000000"
+    //comment:amount is the amount of the native token to send, denominated in satoshi.
+    string amount = 3;
+    //symbol_value:1
+    //comment:network_fee is the network fee that the user is willing to pay, denominated in sat/b.
+    uint64 network_fee = 4;
+}
+
+message TronSendNative {
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //symbol_value:"0x71C7656EC7ab88b098defB751B7401B5f6d8976A"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //symbol_value:"1000000000000000"
+    //comment:value is the amount of the native token to send, denominated in sun.
+    string value = 3;
+}
+
+message TronSendTRC10 {
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //symbol_value:"0x71C7656EC7ab88b098defB751B7401B5f6d8976A"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //symbol_value:"ETH"
+    //comment:asset_name identifies the token to be sent.
+    string asset_name = 3;
+    //symbol_value:"0.001"
+    //comment:amount is the amount of tokens to send. You should use whole integer representation. [amount * 10^decimals]
+    string amount = 4;
+}
+
+message TronSendTRC20 {
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //symbol_value:"asset_name identifies the token to be sent."
+    //comment:contract_address is the address of the token.
+    string contract_address = 3;
+    //symbol_value:"0.001"
+    //comment:amount is the amount of tokens to send. You should use whole integer representation. [amount * 10^decimals]
+    string amount = 4;
+    //symbol_value:"0.001"
+    //comment:fee_limit is the maximum fee that the user is willing to pay, denominated in sun.
+    google.protobuf.StringValue fee_limit = 5;
+}
+
+message AptosGas {
+    //symbol_value:0.98
+    //comment:max_gas_amount is the maximum gas units that the transaction can use https://aptos.dev/concepts/gas-txn-fee/#unit-of-gas
+    google.protobuf.StringValue max_gas_amount = 1;
+    //symbol_value:1.02
+    //comment:gas_unit_price is the price that the user is willing to pay, denominated in octa.
+    google.protobuf.StringValue gas_unit_price = 2;
+}
+
+message AptosSendNative {
+    //symbol_value:1
+    //comment:Please use Chain ID 1 for Aptos Mainnet and 126 for Movement Mainnet. MPCVault does not currently support testnets.
+    uint64 chain_id = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 3;
+    //symbol_value:"0.001"
+    //comment:value is the amount of the native token to send, denominated in octa.
+    string value = 4;
+    //specify the gas fee for the transaction.
+    AptosGas gas_fee = 5;
+}
+
+message AptosSendCoin {
+    //symbol_value:"1"
+    //comment:Please use Chain ID 1 for Aptos Mainnet and 126 for Movement Mainnet. MPCVault does not currently support testnets.
+    uint64 chain_id = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 3;
+    //symbol_value:"tx_hash:0a1b2c3d...789e, output_index:0"
+    //comment:coin_tag identifies the coin to be sent.
+    string coin_tag = 4;
+    //symbol_value:"0.001"
+    //comment:amount is the amount of tokens to send. You should use whole integer representation. [amount * 10^decimals]
+    string amount = 5;
+    //specify the gas fee for the transaction.
+    AptosGas gas_fee = 6;
+}
+
+message AptosSendCustom {
+    //symbol_value:"1"
+    //comment:Please use Chain ID 1 for Aptos Mainnet and 126 for Movement Mainnet. MPCVault does not currently support testnets.
+    uint64 chain_id = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //symbol_value:"{\"messages\": [{\"address\": \"UQBAjpKk4t1NL9HZZuMbhgaK9yUJzNMRa6Fr-AKG1tEKDgGK\", \"amount\": \"5000\", \"payload\": \"te6cckEBAQEAUwAAog+KfqUSXwBBdB1L+hCoAHZ/QNNYgmBOc062gEjrqpJ4HqNepc+KfFy1o9e/UZxpADiCWN/wfwjWoZ6Gh9G03ZZZ9CehXVEBqUrN6JM50dvXAOFtNv8=\"}], \"valid_until\": 1751843227000, \"from\": \"0:x84145734E376D401A44A3EC7522072EC0BCFA696DE6E35EFE62B605F0573B073\", \"network\": \"-239\"}"
+    //comment:payload can be JSON or the bcs-serialized bytes of the transaction.
+    bytes payload = 3;
+    //specify the gas fee for the transaction.
+    AptosGas gas_fee = 4;
+}
+
+message SuiGas {
+    //symbol_value:"0.001"
+    //comment: budget is the maximum fee that the user is willing to pay, denominated in mist.
+    google.protobuf.StringValue budget = 1;
+    //symbol_value:"1.032"
+    //comment:price is the price that the user is willing to pay, denominated in mist.
+    google.protobuf.StringValue price = 2;
+}
+
+message SuiSendNative {
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //symbol_value:"0.00"
+    //comment:value is the amount of the native token to send, denominated in mist.
+    string value = 3;
+    //specify the gas fee for the transaction.
+    SuiGas gas_fee = 4;
+}
+
+message SuiSendCoin {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //required:true
+    //symbol_value:"tx_hash:0a1b2c3d...789e, output_index:0"
+    //comment:coin_tag identifies the coin to be sent.
+    string coin_tag = 3;
+    //required:true
+    //symbol_value:"0.001"
+    //comment:amount is the amount of coins to send. You should use whole integer representation. [amount * 10^decimals]
+    string amount = 4;
+    //specify the gas fee for the transaction.
+    SuiGas gas_fee = 5;
+}
+
+message SuiSendCustom {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"{\"messages\": [{\"address\": \"UQBAjpKk4t1NL9HZZuMbhgaK9yUJzNMRa6Fr-AKG1tEKDgGK\", \"amount\": \"5000\", \"payload\": \"te6cckEBAQEAUwAAog+KfqUSXwBBdB1L+hCoAHZ/QNNYgmBOc062gEjrqpJ4HqNepc+KfFy1o9e/UZxpADiCWN/wfwjWoZ6Gh9G03ZZZ9CehXVEBqUrN6JM50dvXAOFtNv8=\"}], \"valid_until\": 1751843227000, \"from\": \"0:x84145734E376D401A44A3EC7522072EC0BCFA696DE6E35EFE62B605F0573B073\", \"network\": \"-239\"}"
+    //comment:payload can be JSON or the bcs-serialized bytes of the transaction.
+    bytes payload = 2;
+}
+
+message SolanaSendNative {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the account address of the recipient.
+    string to = 2;
+    //required:true
+    //symbol_value:"1000000000000000"
+    //comment:value is the amount of the native token to send, denominated in lamports.
+    string value = 3;
+    //symbol_value:"101"
+    //comment:please use 101 for solana mainnet and 0 for sonic svm mainnet. MPCVault does not support testnet at the moment.
+    uint64 chain_id = 4;
+}
+
+message SolanaSendSPLToken {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the account address of the recipient.
+    string to = 2;
+    //required:true
+    //symbol_value:"8y5pTbJpGrUZGFN4M6ACvMbfnhXRrohRnrwannj3Noj"
+    //comment:mint_address is the address of the token.
+    string mint_address = 3;
+    //required:true
+    //symbol_value:"1000000000000000"
+    //comment:amount is the amount of tokens to send. You should use whole integer representation. [amount * 10^decimals]
+    string amount = 4;
+    //symbol_value:101
+    //comment:please use 101 for solana mainnet and 0 for sonic svm mainnet. MPCVault does not support testnet at the moment.
+    uint64 chain_id = 5;
+    //symbol_value:6
+    //comment:decimals is the decimals of the token.
+    google.protobuf.Int64Value decimals = 6;
+}
+
+message TonSendNative {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //required:true
+    //symbol_value:"0.001"
+    //comment:value is the amount of the native token to send, denominated in nanos.
+    string value = 3;
+    //symbol_value:"ton send native"comment
+    //comment:max len is 50.
+    string comment = 4;
+}
+
+message TonSendToken {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:to is the address of the recipient.
+    string to = 2;
+    //required:true
+    //symbol_value:"mrujEYaN1oyQXDHeYNxBYpxWKVkQ2XsGxfznpifu4aL"
+    //comment:mint_address is the address of the token.
+    string mint_address = 3;
+    //required:true
+    //symbol_value:"0.001"
+    //comment:amount is the amount of tokens to send. You should use whole integer representation. [amount * 10^decimals]
+    string amount = 4;
+    //required:true
+    //symbol_value:"ton send token comment"
+    //comment:max len is 50.
+    string comment = 5;
+    //symbol_value:6
+    //comment:decimals is the decimals of the token.
+    google.protobuf.Int64Value decimals = 6;
+}
+
+message TonSendCustom {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"{\"messages\": [{\"address\": \"UQBAjpKk4t1NL9HZZuMbhgaK9yUJzNMRa6Fr-AKG1tEKDgGK\", \"amount\": \"5000\", \"payload\": \"te6cckEBAQEAUwAAog+KfqUSXwBBdB1L+hCoAHZ/QNNYgmBOc062gEjrqpJ4HqNepc+KfFy1o9e/UZxpADiCWN/wfwjWoZ6Gh9G03ZZZ9CehXVEBqUrN6JM50dvXAOFtNv8=\"}], \"valid_until\": 1751843227000, \"from\": \"0:x84145734E376D401A44A3EC7522072EC0BCFA696DE6E35EFE62B605F0573B073\", \"network\": \"-239\"}"
+    //comment:payload can be JSON of the transaction. Same as ton-connect.
+    bytes payload = 2;
+}
+
+message SolanaSendCustom {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"AQAAAAAAAAAAAAAAAAAAAAAA$999999999999AAAAACAAQABA1kYs4/+LFCaNxckNNsERMcgSwr19dR72mxW6j8qJpGv87LKehWtuOxHGbCNbhMcl4yGWqGCnDXiSuHbqRK1X00AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQICAAEMAgAAKCGAQAAAAAAAA=="
+    //comment:tx_base64 is the base64 encoded transaction.
+    repeated string tx_base64 = 2;
+    //symbol_value:101
+    //comment:please use 101 for solana mainnet and 0 for sonic svm mainnet. MPCVault does not support testnet at the moment.
+    uint64 chain_id = 3;
+}
+
+message StellarSendNative {
+    //required:true
+    //symbol_value:"GCUWYX3GVZSYBHORC4L7O6CKJX6U6N5GSU8AP44RX5VP4XRDIACTJO32"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"GCUWYX3GVZSYBHORC4L7O6CKJX6U6N5GSU8AP44RX5VP4XRDIACTJO32"
+    //comment:to is the account address of the recipient.
+    string to = 2;
+    //required:true
+    //symbol_value:"10.1"
+    //comment:value is the amount of the native asset to send.
+    string value = 3;
+    //symbol_value:"stellar send native"
+    //comment:max len is 35.
+    string memo = 4;
+}
+
+message StellarChangeTrust {
+	//required:true
+    //symbol_value:"GCUWYX3GVZSYBHORC4L7O6CKJX6U6N5GSU8AP44RX5VP4XRDIACTJO32"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+	//required:true
+    //symbol_value:"USDC"
+    //comment:asset_code is the code of the asset.
+    string asset_code = 2;
+    //required:true
+    //symbol_value:"GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    //comment:asset_issuer is the issuer of the asset.
+    string asset_issuer = 3;
+    //symbol_value:"stellar change trust"
+    //comment:max len is 35.
+    string memo = 4;
+}
+
+message StellarSendAsset {
+    //required:true
+    //symbol_value:"GCUWYX3GVZSYBHORC4L7O6CKJX6U6N5GSU8AP44RX5VP4XRDIACTJO32"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"GCUWYX3GVZSYBHORC4L7O6CKJX6U6N5GSU8AP44RX5VP4XRDIACTJO32"
+    //comment:to is the account address of the recipient.
+    string to = 2;
+    //required:true
+    //symbol_value:"USDC"
+    //comment:asset_code is the code of the asset.
+    string asset_code = 3;
+    //required:true
+    //symbol_value:"GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    //comment:asset_issuer is the issuer of the asset.
+    string asset_issuer = 4;
+    //required:true
+    //symbol_value:"10.1"
+    //comment:amount is the amount of assets to send. You should use whole integer representation.
+    string amount = 5;
+    //symbol_value:"stellar send asset"
+    //comment:max len is 35.
+    string memo = 6;
+}
+
+message StellarSendCustom {
+    //required:true
+    //symbol_value:"GCUWYX3GVZSYBHORC4L7O6CKJX6U6N5GSU8AP44RX5VP4XRDIACTJO32"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"AQAAAAAAAAAAAAAAAAAAAAAA$999999999999AAAAACAAQABA1kYs4/+LFCaNxckNNsERMcgSwr19dR72mxW6j8qJpGv87LKehWtuOxHGbCNbhMcl4yGWqGCnDXiSuHbqRK1X00AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQICAAEMAgAAKCGAQAAAAAAAA=="
+    //comment:tx_base64 is the base64 encoded transaction.
+    string tx_base64 = 2;
+}
+
+message CreateSigningRequestRequest {
+    //type is the type of the signing request. It is a oneof field.
+    oneof type {
+        EVMSendNative evm_send_native = 1;
+        EVMSendERC20 evm_send_erc20 = 2;
+        EVMSendCustom evm_send_custom = 3;
+        BTCSendNative btc_send_native = 4;
+        TronSendNative tron_send_native = 5;
+        TronSendTRC10 tron_send_trc10 = 6;
+        TronSendTRC20 tron_send_trc20 = 7;
+        AptosSendNative aptos_send_native = 8;
+        AptosSendCoin aptos_send_coin = 9;
+        AptosSendCustom aptos_send_custom = 10;
+        SuiSendNative sui_send_native = 11;
+        SuiSendCoin sui_send_coin = 12;
+        SuiSendCustom sui_send_custom = 13;
+        SolanaSendNative solana_send_native = 14;
+        SolanaSendSPLToken solana_send_spl_token = 15;
+        EVMMessage evm_message = 16;
+        AptosMessage aptos_message = 17;
+        SolanaMessage solana_message = 18;
+        RawMessage raw_message = 19;
+        SuiMessage sui_message = 20;
+        TonSendNative ton_send_native = 21;
+        TonSendToken ton_send_token = 22;
+        TonSendCustom ton_send_custom = 23;
+        TonMessage ton_message = 24;
+        SolanaSendCustom solana_send_custom = 25;
+        SolanaSendNative sonic_svm_send_native = 26;
+        SolanaSendSPLToken sonic_svm_send_spl_token = 27;
+        SolanaSendCustom sonic_svm_send_custom = 28;
+        StellarSendNative stellar_send_native = 29;
+        StellarSendAsset stellar_send_asset = 30;
+        StellarSendCustom stellar_send_custom = 31;
+        StellarChangeTrust stellar_change_trust = 32;
+    }
+    //symbol_value:"send 1 eth to 0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:notes is the transaction notes for the signing request.
+    google.protobuf.StringValue notes = 1000;
+    //required:true
+    //symbol_value:"9f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:vault_uuid is the UUID of the vault that the signing request will be created in.
+    google.protobuf.StringValue vault_uuid = 1001;
+    //symbol_value:"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL3OzFAKNGHsMtBpTemiAI3V1AxRsdeghjcmkidagdk test"
+    //comment:It is used to identify the where we should send the callback to. If empty, we will show the signing request in the MPCVault mobile app for manual signing.Note that if the signing request is created by an api wallet, this field must be set as api wallets can only be signed by the api client signer at the moment.
+    google.protobuf.StringValue callback_client_signer_public_key = 1002;
+    //comment:If true, the tx will be automatically broadcasted after signing. Not supported for Message types, RawMessage, or txs on non-system (custom EVM) chains. All other standard txs on system chains are supported.
+    google.protobuf.BoolValue broadcast_tx = 1003;
+}
+
+message CreateSigningRequestResponse {
+    //signing_request is the signing request that was created.
+    SigningRequest signing_request = 1;
+    Error error = 2;
+}
+
+message RejectSigningRequestRequest {
+    //required:true
+    //symbol_value:"bb6f129f-bbe3-4d95-9f33-c32812e3e1c4"
+    //comment:uuid is the unique identifier of the signing request.
+    string uuid = 1;
+}
+
+message RejectSigningRequestResponse {
+    Error error = 1;
+}
+
+message GetSigningRequestDetailsRequest {
+    //required:true
+    //symbol_value:"bb6f129f-bbe3-4d95-9f33-c32812e3e1c4"
+    //comment:uuid is the unique identifier of the signing request.
+    string uuid = 1;
+}
+
+message GetSigningRequestDetailsResponse {
+    SigningRequest signing_request = 1;
+    Error error = 2;
+}
+
+message SigningRequest {
+    enum Status {
+        STATUS_UNSPECIFIED = 0;
+        STATUS_PENDING = 1;
+        STATUS_SUCCEEDED = 2;
+        STATUS_FAILED = 3;
+    }
+    //required:true
+    //symbol_value:"bb6f129f-bbe3-4d95-9f33-c32812e3e1c4"
+    //comment:uuid is the unique identifier of the signing request.
+    string uuid = 1;
+    //required:true
+    //symbol_value:"0
+    //comment:status is the status of the signing request. STATUS_SUCCEEDED only means that the signing request has been signed.it does not mean that the transaction itself is successful.
+    Status status = 2;
+    //symbol_value:"failed reason"
+    //comment:failed_reason is the reason why the signing request failed, only set if status is STATUS_FAILED.
+    string failed_reason = 3;
+    //required:true
+    //symbol_value:"3Eq21vXNB5s86c62bVuUfTerseghjkuUqRPBmGRJhyTA"
+    //comment:tx_hash is the hash of the transaction, only set if status is STATUS_SUCCEEDED.This does not mean that the transaction it self is successful. It only means that the signing request has been signed.
+    string tx_hash = 4;
+    //symbol_value:1744274467154
+    //comment:creation_timestamp is the timestamp when the signing request was created.
+    uint64 creation_timestamp = 5;
+    //type is the type of the signing request. It is a oneof field.
+    oneof type {
+        EVMSendNative evm_send_native = 6;
+        EVMSendERC20 evm_send_erc20 = 7;
+        EVMSendCustom evm_send_custom = 8;
+        BTCSendNative btc_send_native = 9;
+        TronSendNative tron_send_native = 10;
+        TronSendTRC10 tron_send_trc10 = 11;
+        TronSendTRC20 tron_send_trc20 = 12;
+        AptosSendNative aptos_send_native = 13;
+        AptosSendCoin aptos_send_coin = 14;
+        AptosSendCustom aptos_send_custom = 15;
+        SuiSendNative sui_send_native = 16;
+        SuiSendCoin sui_send_coin = 17;
+        SuiSendCustom sui_send_custom = 18;
+        SolanaSendNative solana_send_native = 19;
+        SolanaSendSPLToken solana_send_spl_token = 20;
+        CreateWalletRequest create_wallet = 21;
+        EVMMessage evm_message = 22;
+        AptosMessage aptos_message = 23;
+        SolanaMessage solana_message = 24;
+        RawMessage raw_message = 25;
+        SuiMessage sui_message = 26;
+        TonSendNative ton_send_native = 27;
+        TonSendToken ton_send_token = 28;
+        TonSendCustom ton_send_custom = 29;
+        TonMessage ton_message = 30;
+        SolanaSendCustom solana_send_custom = 31;
+        SolanaSendNative sonic_svm_send_native = 32;
+        SolanaSendSPLToken sonic_svm_send_spl_token = 33;
+        SolanaSendCustom sonic_svm_send_custom = 34;
+        StellarSendNative stellar_send_native = 35;
+        StellarSendAsset stellar_send_asset = 36;
+        StellarSendCustom stellar_send_custom = 37;
+        StellarChangeTrust stellar_change_trust = 38;
+    }
+    //symbol_value:"send 1 eth to 0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F    "
+    //comment:notes is the transaction notes for the signing request.
+    google.protobuf.StringValue notes = 999;
+    //required:true
+    //symbol_value:"9f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:vault_uuid is the UUID of the vault that the signing request was created in.
+    google.protobuf.StringValue vault_uuid = 1000;
+    //symbol_value:"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL3OzFAKNGHsMtBpTemiAI3V1AxRs de g h j c m k i da g d k test"
+    //comment:callback_client_signer_public_key is the public key of the api client signer for callback. This field can be empty.
+    google.protobuf.StringValue callback_client_signer_public_key = 1001;
+    //symbol_value:"eyJtZXNzYWdlcyI6W3siYWRkcmVzcyI6IkVRRC1IR09CYlh4dzNQWWQ4SzM5TXN3SlZYN1lvb19oM1FTRWl1cFdFUXA2dWlOVSIsImFtb3VudCI6IjE5MDAwMDAwMCIsInBheWxvYWQiOiJ0ZTZjY2tFQkFnRUFwZ0FCckErS2ZxVUFBQUJUVVpIL0ZpQStpQUR2TzVrQ29uR3lvQnlKT0tVanorSk9jWVI2cnJhbUlBQWUxRXAzckE1d25RQWhCUlhOT04yMUFHa1NqN0hVaUJ5N0F2UHBwYmVialh2NWl0Z1h3VnpzSE1nTzVyS0JBUUNWSlpPRllZQUNLaGFqRmt4TldxTVRQekVRL3hCSmJnREtpc2lyNy94UUorQWswelNBdytZRWllc0FJUVVWelRqZHRRQnBFbyt4MUlnY3V3THo2YVczbTQxNytZcllGOEZjN0J6UUZKNjVtZz09In1dLCJ2YWxpZF91bnRpbCI6MTcyMjQ3NzQ3MDU4MiwiZnJvbSI6IjA6eDg0MTQ1NzM0RTM3NkQ0MDFBNDRBM0VDNzUyMjA3MkVDMEJDRkE2OTZERTZFMzVFRkU2MkI2MDVGMDU3M0IwNzMiLCJuZXR3b3JrIjoiLTIzOSJ9"
+    //comment:simulation is the transaction simulation for the signing request.
+    bytes simulation = 1002;
+    //evm_input_data_decode is the evm transaction input data decode for the signing request.
+    EVMInputDataDecode evm_input_data_decode = 1003;
+}
+
+message EVMInputDataDecode {
+    message Argument {
+        string name = 1;
+        string type = 2;
+        string data = 3;
+    }
+    //required:true
+    //symbol_value:"function_name(arg1_type arg1_value, arg2_type arg2_value, ...)"
+    //comment:function is the name of the function to be called.
+    string function = 1;
+    //required:true
+    //symbol_value:"[{name: arg1_name, type: arg1_type, data: arg1_value}, {name: arg2_name, type: arg2_type, data: arg2_value}]"
+    //comment:args is the list of arguments to be passed to the function.
+    repeated Argument args = 2;
+}
+
+message BatchPaymentRecipient {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:address is the address of the recipient.
+    string address = 1;
+    //required:true
+    //symbol_value:"0.001"
+    //comment:amount is the amount of the tokens to send.For native tokens such as ether/btc, the amount is denominated in wei/satoshi.For ERC20 tokens you should use whole integer representation. [amount * 10^decimals],For bitcoin, the amount is denominated in satoshi.
+    string amount = 2;
+    //symbol_value:"Monthly payroll"
+    //comment:notes is a note for this entry in the batch payment.
+    google.protobuf.StringValue notes = 3;
+}
+
+message EVMBatchSendNative {
+    //required:true
+    //symbol_value:137
+    //comment:chain_id is the chain id of the transaction.
+    uint64 chain_id = 1;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //required:true
+    //symbol_value:"[{address: 0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F, amount: 0.001, notes: Monthly payroll}]"
+    //comment:recipients is the list of recipients.
+    repeated BatchPaymentRecipient recipients = 3;
+}
+
+message EVMBatchSendERC20 {
+    //required:true
+    //symbol_value:137
+    //comment:chain_id is the chain id of the transaction.
+    uint64 chain_id = 1;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 2;
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:token_contract_address is the address of the ERC20 token contract.
+    string token_contract_address = 3;
+    //recipients is the list of recipients.
+    repeated BatchPaymentRecipient recipients = 4;
+}
+
+message BTCBatchSendNative {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //recipients is the list of recipients.
+    repeated BatchPaymentRecipient recipients = 2;
+}
+
+message SUIBatchSendNative {
+    //required:true
+    //symbol_value:"0x71C7656EC7ab88bd32g47dgdhhssq245f6d8976F"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //recipients is the list of recipients.
+    repeated BatchPaymentRecipient recipients = 2;
+}
+
+message SUIBatchSendCoin {
+    //required:true
+    //symbol_value:"0xdAC17F958D2ee523a2206206994597C13D831ec7"
+    //comment:from is the sender wallet address. It has to be in this vault.
+    string from = 1;
+    //required:true
+    //symbol_value:"tx_hash:0a1b2c3d...789e, output_index:0"
+    //comment:coin_tag identifies the coin to be sent.
+    string coin_tag = 2;
+    repeated BatchPaymentRecipient recipients = 3;
+}
+
+message CreateBatchPaymentRequest {
+    //symbol_value:"Monthly payroll"
+    //comment:name is the name of the batch payment.
+    string name = 1;
+    //symbol_value:"Monthly payroll"
+    //comment:notes is the transaction notes for the batch payment.
+    google.protobuf.StringValue notes = 2;
+    //type is the type of the batch payment. It is a oneof field.
+    oneof type {
+        EVMBatchSendNative evm_batch_send_native = 3;
+        EVMBatchSendERC20 evm_batch_send_erc20 = 4;
+        BTCBatchSendNative btc_batch_send_native = 5;
+        SUIBatchSendNative sui_batch_send_native = 6;
+        SUIBatchSendCoin sui_batch_send_coin = 7;
+    }
+}
+
+message CreateBatchPaymentResponse {
+    BatchPayment batch_payment = 1;
+    Error error = 2;
+}
+
+message GetBatchPaymentDetailsRequest {
+    //required:true
+    //symbol_value:"9f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:uuid is the unique identifier of the batch payment.
+    string uuid = 1;
+}
+
+message GetBatchPaymentDetailsResponse {
+    BatchPayment batch_payment = 1;
+    Error error = 2;
+}
+
+message BatchPayment {
+    enum Status {
+        STATUS_UNSPECIFIED = 0;
+        STATUS_PENDING = 1;
+        STATUS_SUCCEEDED = 2;
+        STATUS_FAILED = 3;
+    }
+    //required:true
+    //symbol_value:"9f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:uuid is the unique identifier of the batch payment.
+    string uuid = 1;
+    //symbol_value:"name1"
+    //comment:name is the name of the batch payment.
+    string name = 2;
+    //symbol_value:"notes test"
+    //comment:notes is the transaction notes for the batch payment.
+    string notes = 3;
+    //required:true
+    //symbol_value:"0
+    //comment:status is the status of the batch payment.
+    Status status = 4;
+    //symbol_value:"failed reason"
+    //comment:failed_reason is the reason why the batch payment failed, only set if status is STATUS_FAILED.
+    string failed_reason = 5;
+    //required:true
+    //symbol_value:1744274467154
+    //comment:creation_timestamp is the timestamp when the batch payment was created.
+    uint64 creation_timestamp = 6;
+    //approval_signing_request is the signing request that approves the tokens to be sent if needed.
+    SigningRequest approval_signing_request = 7;
+    //send_signing_request is the signing request that sends the batch payment.
+    SigningRequest send_signing_request = 8;
+    //type is the type of the batch payment. It is a oneof field.
+    oneof type {
+        EVMBatchSendNative evm_batch_send_native = 9;
+        EVMBatchSendERC20 evm_batch_send_erc20 = 10;
+        BTCBatchSendNative btc_batch_send_native = 11;
+        SUIBatchSendNative sui_batch_send_native = 12;
+        SUIBatchSendCoin sui_batch_send_coin = 13;
+    }
+}
+
+message GetSigningRequestListRequest {
+    enum SortOrder {
+        SORT_ORDER_DESC = 0;
+        SORT_ORDER_ASC = 1;
+    }
+    //required:true
+    //symbol_value:"9f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:vault_uuid is the UUID of the vault that the signingRequest was created in.
+    string vault_uuid = 1;
+    //symbol_value:1
+    //comment: page is the page number.
+    //default: 1
+    google.protobuf.Int64Value page = 2;
+    //symbol_value:10
+    //comment:limit is the number of signingRequests to return.
+    //default: 10
+    //max: 100
+    google.protobuf.Int64Value limit = 3;
+     //required:true
+    //symbol_value:"0
+    //comment:sort_order is the order of the signing requests ,o to desc,1 to asc.
+    SortOrder sort_order = 4;
+}
+
+message GetSigningRequestListResponse {
+    repeated SigningRequest signing_requests = 1;
+    Error error = 2;
+}
+
+message ResimulationRequest {
+    //required:true
+    //symbol_value:"9f5ee5fb-07f5-470c-a2ff-081e2d6d107a"
+    //comment:signing_request_uuid is the UUID of the signing request to be simulated.
+    string signing_request_uuid = 1;
+}
+
+message ResimulationResponse {
+    //required:true
+    //symbol_value:"eyJtZXNzYWdlcyI6W3siYWRkcmVzcyI6IkVRRC1IR09CYlh4dzNQWWQ4SzM5TXN3SlZYN1lvb19oM1FTRWl1cFdFUXA2dWlOVSIsImFtb3VudCI6IjE5MDAwMDAwMCIsInBheWxvYWQiOiJ0ZTZjY2tFQkFnRUFwZ0FCckErS2ZxVUFBQUJUVVpIL0ZpQStpQUR2TzVrQ29uR3lvQnlKT0tVanorSk9jWVI2cnJhbUlBQWUxRXAzckE1d25RQWhCUlhOT04yMUFHa1NqN0hVaUJ5N0F2UHBwYmVialh2NWl0Z1h3VnpzSE1nTzVyS0JBUUNWSlpPRllZQUNLaGFqRmt4TldxTVRQekVRL3hCSmJnREtpc2lyNy94UUorQWswelNBdytZRWllc0FJUVVWelRqZHRRQnBFbyt4MUlnY3V3THo2YVczbTQxNytZcllGOEZjN0J6UUZKNjVtZz09In1dLCJ2YWxpZF91bnRpbCI6MTcyMjQ3NzQ3MDU4MiwiZnJvbSI6IjA6eDg0MTQ1NzM0RTM3NkQ0MDFBNDRBM0VDNzUyMjA3MkVDMEJDRkE2OTZERTZFMzVFRkU2MkI2MDVGMDU3M0IwNzMiLCJuZXR3b3JrIjoiLTIzOSJ9"
+    //comment:simulation is the simulation of the signing request.
+    bytes simulation = 1;
+    Error error = 2;
+}

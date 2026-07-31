@@ -1,0 +1,149 @@
+# @hyperbridge/sdk
+
+## 2.6.2
+
+### Patch Changes
+
+- Mandatory (rotation) BEEFY proofs are read from their own offchain namespace, keyed by the authority set the proof rotated to rather than by parachain height. A rotation that finalizes a head an earlier messaging proof already covered no longer resolves to the wrong blob. The rotation walk now starts at the destination's current authority set id + 1 (it previously started two epochs low), and a proven height produced by a rotation is resolved through the rotation index instead of returning no proof. Proofs written under the previous shared key are still readable via a legacy fallback, so this requires no coordinated upgrade.
+
+## 2.6.1
+
+### Patch Changes
+
+- `SubstrateChain.stateMachineUpdateTime` reads pallet-ismp's `BoundedStateMachineUpdateTime` storage map directly instead of the `ismp_queryStateMachineUpdateTime` RPC. An evicted height now surfaces as a `MissingConsensusUpdateTimeError` from the absent storage entry rather than from matching an RPC error message.
+
+## 2.6.0
+
+### Minor Changes
+
+- Cross-chain `order.fees` now attaches (fill gas + a `RELAYER_MESSAGE_GAS` (1M) settlement uplift) with a 5% buffer over the whole sum, while the solver-side requirement carries no padding — SDK-placed orders always clear a solver's fee gate, including expensive-source/cheap-destination routes that were previously refused. `RELAYER_MESSAGE_GAS` is exported.
+- The cross-chain dispatch is always paid in the fee token: `estimateFillOrder` no longer quotes the native payment rail and always sets `fillOptions.nativeDispatchFee = 0` (the field remains in the on-chain struct; the native rail drew on a solver native balance nothing guaranteed). The estimate gains a `relayerFeeInSourceFeeToken` field for solver-side cost accounting.
+- `ChainConfigService.getAssetBySymbol(chain, symbol)`: case-insensitive lookup into the per-chain asset table, which now ships curated mainnet deployments of ZARP, EURC, XSGD and TRYB (issuer-documented addresses, verified on-chain).
+
+
+## 2.5.0
+
+### Minor Changes
+
+- `ORDER_PLACED` now returns the finalized canonical order without changing the order object passed to `execute()` or `placeOrder()`. Store and use `update.order` for the commitment, nonce, and session key; do not read those fields from the submitted object after placement.
+- Source-side GET cancellation recovery now automatically clears stale recovery state and retries once with fresh proofs when Hyperbridge has pruned a required consensus update.
+
+## 1.6.3
+
+### Patch Changes
+
+- Further improvements to intents v2
+
+## 1.6.2
+
+### Patch Changes
+
+- Prevent stream from constructing hyperbridge finalized event when the request has been timeout on hyperbridge
+
+## 1.6.1
+
+### Patch Changes
+
+- Improve substrate method
+
+## 1.5.1
+
+### Patch Changes
+
+- Fix Hyperbridge delivery method
+
+## 1.4.10
+
+### Patch Changes
+
+- Added storage query to check for refunded orders
+
+## 1.4.7
+
+### Patch Changes
+
+- Added Storage resolvers
+
+## 1.4.3
+
+### Patch Changes
+
+- fix issue with copy wasm file and also added support for monorepo root package.json
+
+## 1.3.25
+
+### Patch Changes
+
+- Add latest statemachine query to the indexer
+
+## 1.3.21
+
+### Patch Changes
+
+- Updated relayer fee in estimate fill order
+
+## 1.3.20
+
+### Patch Changes
+
+- Fix Indexer stream in cancel order not yielding SOURCE FINALIZED
+
+## 1.3.19
+
+### Patch Changes
+
+- Fix message submit in cancel order method
+
+## 1.3.17
+
+### Patch Changes
+
+- Update polygon config
+
+## 1.3.15
+
+### Patch Changes
+
+- Add retry logic for source proof in cancel order
+
+## 1.3.14
+
+### Patch Changes
+
+- Minor fix
+
+## 1.3.13
+
+### Patch Changes
+
+- Minor patch
+
+## 1.3.12
+
+### Patch Changes
+
+- Bump sdk
+
+## 1.3.11
+
+### Patch Changes
+
+- Yield source proof from cancel order method
+
+## 1.3.10
+
+### Patch Changes
+
+- Implemented cancel order method in Intent class
+
+## 1.3.4
+
+### Patch Changes
+
+- Added queryGetRequestStatus method to the SDK
+
+## 1.3.0
+
+### Minor Changes
+
+- Expose the calldata for estimateGasForPost()
